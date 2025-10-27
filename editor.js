@@ -6,6 +6,8 @@ let canvas, ctx;
 let backgroundImages = [];
 const assetImages = {};
 
+let backgroundLoadPromises = [];
+
 const LOGICAL_WIDTH = 1920;
 const LOGICAL_HEIGHT = 1080;
 
@@ -207,14 +209,28 @@ export function redrawCanvas() {
     // Draw background layers
     if (needsImageReload(backgroundImages, sceneState.backgrounds)) {
         backgroundImages = []; // Clear the array of Image objects
+        backgroundLoadPromises = []; // Clear promises
         sceneState.backgrounds.forEach(bgUrl => {
             if (!bgUrl) return; // Skip if URL is invalid
             const img = new Image();
             img.crossOrigin = "anonymous";
-            img.onload = () => redrawCanvas();
-            img.onerror = () => console.error(`Failed to load background image: ${bgUrl}`);
-            img.src = bgUrl; // Set src after setting handlers
+            
+            const promise = new Promise((resolve, reject) => {
+                img.onload = () => resolve(img);
+                img.onerror = () => {
+                     console.error(`Failed to load background image: ${bgUrl}`);
+                     reject(); // Reject the promise on error
+                };
+            });
+            
+            img.src = bgUrl;
             backgroundImages.push(img);
+            backgroundLoadPromises.push(promise);
+        });
+
+        // Wait for all images to load (or fail) then redraw one last time
+        Promise.allSettled(backgroundLoadPromises).then(() => {
+            redrawCanvas();
         });
     }
 
